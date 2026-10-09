@@ -100,8 +100,8 @@ public class DefaultSqlSugarDbContext : SqlSugarDbContext
         // 配置多租户过滤器
         if (IsMultiTenantFilterEnabled)
         {
-            var currentTenantId = CurrentTenantService.Id;
-            sqlSugarClient.QueryFilter.AddTableFilter<IMultiTenant>(entity => entity.TenantId == currentTenantId);
+            var currentTenant = CurrentTenantService;
+            sqlSugarClient.QueryFilter.AddTableFilter<IMultiTenant>(entity => entity.TenantId == currentTenant.Id);
         }
     }
 

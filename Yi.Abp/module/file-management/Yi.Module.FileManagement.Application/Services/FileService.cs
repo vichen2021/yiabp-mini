@@ -77,6 +77,17 @@ public class FileService : YiCrudAppService<FileAggregateRoot, FileGetListOutput
         return _fileManager.DeleteAsync(id);
     }
 
+        /// <summary>
+    /// 删除（元数据 + 二进制）
+    /// </summary>
+    public override async Task DeleteAsync( IEnumerable< Guid> ids)
+    {
+        foreach (var id in ids)
+        {
+           await _fileManager.DeleteAsync(id);
+        }
+    }
+
     /// <summary>
     /// 创建占位，实际使用 Upload 上传
     /// </summary>
