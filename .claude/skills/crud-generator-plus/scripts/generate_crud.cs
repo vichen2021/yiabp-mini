@@ -627,6 +627,9 @@ string GenerateIService(EntityInfo entity)
     return sb.ToString();
 }
 
+/// <summary>
+/// 生成包含权限和审计特性依赖的应用服务
+/// </summary>
 string GenerateService(EntityInfo entity)
 {
     var indexField = entity.Fields.FirstOrDefault(f => f.IsIndex);
@@ -643,6 +646,8 @@ string GenerateService(EntityInfo entity)
     if (entity.EnumTypes.Count > 0)
         sb.AppendLine($"using Yi.Module.{entity.ModuleNamespace}.Domain.Shared.Enums;");
     sb.AppendLine("using Yi.Framework.SqlSugarCore.Abstractions;");
+    sb.AppendLine("using Yi.Framework.Auditing.Abstractions.Attributes;");
+    sb.AppendLine("using Yi.Framework.Authorization.Abstractions.Attributes;");
     sb.AppendLine();
     sb.AppendLine($"namespace Yi.Module.{entity.ModuleNamespace}.Application.Services");
     sb.AppendLine("{");
