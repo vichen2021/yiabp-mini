@@ -77,14 +77,15 @@ public class FileService : YiCrudAppService<FileAggregateRoot, FileGetListOutput
         return _fileManager.DeleteAsync(id);
     }
 
-        /// <summary>
-    /// 删除（元数据 + 二进制）
+    /// <summary>
+    /// 批量删除文件元数据和二进制内容
     /// </summary>
-    public override async Task DeleteAsync( IEnumerable< Guid> ids)
+    public override async Task DeleteAsync(IEnumerable<Guid> ids)
     {
+        // 基类批量删除仅操作仓储，逐项复用领域管理器以同步清理 Blob 存储
         foreach (var id in ids)
         {
-           await _fileManager.DeleteAsync(id);
+            await _fileManager.DeleteAsync(id);
         }
     }
 

@@ -100,6 +100,8 @@ public class DefaultSqlSugarDbContext : SqlSugarDbContext
         // 配置多租户过滤器
         if (IsMultiTenantFilterEnabled)
         {
+            // 同连接可能在工作单元内切换租户；SqlSugar 解析表达式时读取当前值，不能捕获初始化时的 Id
+            // 此处依赖 SqlSugar 对成员表达式的延迟求值行为，升级 ORM 后需复核切换与恢复租户的查询
             var currentTenant = CurrentTenantService;
             sqlSugarClient.QueryFilter.AddTableFilter<IMultiTenant>(entity => entity.TenantId == currentTenant.Id);
         }
