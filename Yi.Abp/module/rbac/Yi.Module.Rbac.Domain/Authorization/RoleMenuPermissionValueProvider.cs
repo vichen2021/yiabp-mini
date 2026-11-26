@@ -8,7 +8,6 @@ using Volo.Abp.Security.Claims;
 using Yi.Module.Rbac.Domain.Repositories;
 using Yi.Module.Rbac.Domain.Shared.Authorization;
 using Yi.Module.Rbac.Domain.Shared.Caches;
-using Yi.Module.Rbac.Domain.Shared.Consts;
 
 namespace Yi.Module.Rbac.Domain.Authorization;
 
@@ -96,7 +95,7 @@ public class RoleMenuPermissionValueProvider : IPermissionValueProvider, ITransi
     }
 
     /// <summary>
-    /// 从当前租户数据库构建用户授权快照
+    /// 从数据库读取用户各角色的菜单权限，供接口权限检查使用
     /// </summary>
     private async Task<PermissionGrantCacheItem> BuildGrantedPermissionsAsync(Guid userId)
     {
@@ -108,19 +107,17 @@ public class RoleMenuPermissionValueProvider : IPermissionValueProvider, ITransi
             return new PermissionGrantCacheItem();
         }
 
-        // 超级管理员仅在 Host 上下文放行，防止租户请求绕过套餐物化后的角色菜单边界
-        if (_currentTenant.Id == null && string.Equals(user.UserName, UserConst.SuperAdminUserName, StringComparison.Ordinal))
+        // 在租户内也要检查角色权限，不能仅凭超级管理员用户名放行
+        if (RoleMenuAuthorization.IsHostSuperAdmin(user, _currentTenant.Id))
         {
             return new PermissionGrantCacheItem { GrantAll = true };
         }
 
-        foreach (var role in user.Roles.Where(role => !role.IsDeleted && role.State && role.TenantId == _currentTenant.Id))
+        foreach (var menu in RoleMenuAuthorization.GetMenus(user, _currentTenant.Id))
         {
-            foreach (var permissionCode in role.Menus?
-                         .Where(menu => !menu.IsDeleted && menu.State && !string.IsNullOrWhiteSpace(menu.PermissionCode))
-                         .Select(menu => menu.PermissionCode!) ?? Enumerable.Empty<string>())
+            if (!string.IsNullOrWhiteSpace(menu.PermissionCode))
             {
-                result.Add(permissionCode);
+                result.Add(menu.PermissionCode);
             }
         }
 

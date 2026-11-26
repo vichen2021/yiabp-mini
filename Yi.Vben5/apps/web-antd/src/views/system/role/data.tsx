@@ -147,7 +147,7 @@ export const drawerSchema: FormSchemaGetter = () => [
     component: 'Input',
     defaultValue: [],
     fieldName: 'menuIds',
-    label: '菜单权限',
+    label: '功能授权',
     formItemClass: 'col-span-2',
   },
   {

@@ -10,6 +10,8 @@ using Yi.Module.Rbac.Application.Contracts.IServices;
 using Yi.Module.Rbac.Domain.Entities;
 using Yi.Module.Rbac.Domain.Managers;
 using Yi.Module.Rbac.Domain.Shared.Consts;
+using Yi.Module.Rbac.Domain.Shared.Dtos;
+using Yi.Module.Rbac.Domain.Shared.Enums;
 using Xunit;
 
 namespace Yi.Module.Rbac.Test.Authorization;
@@ -20,6 +22,58 @@ namespace Yi.Module.Rbac.Test.Authorization;
 public class RoleMenuPermissionProviderTest : YiModuleRbacTestBase
 {
     private const string PostQueryPermission = "system:post:query";
+
+    /// <summary>
+    /// 只给查询操作时允许调用接口但不返回管理页面，取消页面访问后仍能查询
+    /// </summary>
+    [Fact]
+    public async Task ActionGrant_ShouldAllowApiWithoutPage_AndRoundTripIndependently()
+    {
+        var account = GetRequiredService<IAccountService>();
+        var users = GetRequiredService<ISqlSugarRepository<UserAggregateRoot>>();
+        var roles = GetRequiredService<ISqlSugarRepository<RoleAggregateRoot>>();
+        var menus = GetRequiredService<ISqlSugarRepository<MenuAggregateRoot>>();
+        var manager = GetRequiredService<RoleManager>();
+        var checker = GetRequiredService<IPermissionChecker>();
+        var principal = GetRequiredService<ICurrentPrincipalAccessor>();
+        var post = GetRequiredService<IPostService>();
+        var userName = $"route_{Guid.NewGuid():N}";
+        await account.PostRegisterAsync(new RegisterDto
+        {
+            UserName = userName, Password = "123456", Phone = Random.Shared.NextInt64(13000000000, 19000000000)
+        });
+        var user = await users.GetFirstAsync(entity => entity.UserName == userName);
+        var role = await roles.GetFirstAsync(entity => entity.RoleCode == UserConst.DefaultRoleCode);
+        var page = await menus.GetFirstAsync(entity => entity.MenuType == MenuTypeEnum.Menu && entity.PermissionCode == PostQueryPermission);
+        var action = await menus.GetFirstAsync(entity => entity.MenuType == MenuTypeEnum.Component && entity.PermissionCode == PostQueryPermission);
+
+        using (principal.Change(CreatePrincipal(user.Id)))
+        {
+            await manager.GiveRoleSetMenuAsync([role.Id], [action.Id]);
+            (await checker.IsGrantedAsync(PostQueryPermission)).ShouldBeTrue();
+            await post.GetListAsync(new());
+            FlattenRoutes((List<RouterDto>)await account.GetRouterAsync()).ShouldNotContain(page.Id);
+
+            await manager.GiveRoleSetMenuAsync([role.Id], [page.Id, action.Id]);
+            FlattenRoutes((List<RouterDto>)await account.GetRouterAsync()).ShouldContain(page.Id);
+
+            await manager.GiveRoleSetMenuAsync([role.Id], [action.Id]);
+            FlattenRoutes((List<RouterDto>)await account.GetRouterAsync()).ShouldNotContain(page.Id);
+            (await checker.IsGrantedAsync(PostQueryPermission)).ShouldBeTrue();
+
+            await manager.GiveRoleSetMenuAsync([role.Id], []);
+            (await checker.IsGrantedAsync(PostQueryPermission)).ShouldBeFalse();
+            await Should.ThrowAsync<AbpAuthorizationException>(() => post.GetListAsync(new()));
+        }
+    }
+
+    /// <summary>
+    /// 收集各层路由的 ID，方便检查是否包含某个页面
+    /// </summary>
+    private static IEnumerable<Guid> FlattenRoutes(IEnumerable<RouterDto> routes)
+    {
+        return routes.SelectMany(route => new[] { route.Id }.Concat(FlattenRoutes(route.Children ?? [])));
+    }
 
     /// <summary>
     /// 验证角色菜单授权与撤权通过版本切换对同一身份立即生效

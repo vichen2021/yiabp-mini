@@ -18,7 +18,7 @@ import {
   roleMenuTreeSelect,
   roleUpdate,
 } from '#/api/system/role';
-import { MenuSelectTable } from '#/components/tree';
+import RolePermissionSelect from '#/components/tree/src/role-permission-select.vue';
 import { defaultFormValueGetter, useBeforeCloseDiff } from '#/utils/popup';
 
 import { drawerSchema } from './data';
@@ -44,6 +44,7 @@ const [BasicForm, formApi] = useVbenForm({
 });
 
 const menuTree = ref<MenuOption[]>([]);
+/** 加载菜单树和角色已选的权限，分别显示到页面访问和操作权限页签 */
 async function setupMenuTree(id?: number | string) {
   if (id) {
     const resp = await roleMenuTreeSelect(id);
@@ -71,6 +72,7 @@ async function setupMenuTree(id?: number | string) {
   }
 }
 
+/** 汇总表单和已选权限，关闭抽屉时据此判断是否有未保存的修改 */
 async function customFormValueGetter() {
   const v = await defaultFormValueGetter(formApi)();
   // 获取勾选信息
@@ -112,7 +114,8 @@ const [BasicDrawer, drawerApi] = useVbenDrawer({
   },
 });
 
-const menuSelectRef = ref<InstanceType<typeof MenuSelectTable>>();
+const menuSelectRef = ref<InstanceType<typeof RolePermissionSelect>>();
+/** 保存角色资料，以及两个页签中勾选的页面和操作权限 */
 async function handleConfirm() {
   try {
     drawerApi.lock(true);
@@ -137,18 +140,12 @@ async function handleConfirm() {
   }
 }
 
+/** 关闭抽屉后重置表单，清除用于判断未保存修改的记录 */
 async function handleClosed() {
   await formApi.resetForm();
   resetInitialized();
 }
 
-/**
- * 通过回调更新 无法通过v-model
- * @param value 菜单选择是否严格模式
- */
-function handleMenuCheckStrictlyChange(value: boolean) {
-  formApi.setFieldValue('menuCheckStrictly', value);
-}
 </script>
 
 <template>
@@ -156,13 +153,10 @@ function handleMenuCheckStrictlyChange(value: boolean) {
     <BasicForm>
       <template #menuIds="slotProps">
         <div class="h-[600px] w-full">
-          <!-- association为readonly 不能通过v-model绑定 -->
-          <MenuSelectTable
+          <RolePermissionSelect
             ref="menuSelectRef"
             :checked-keys="slotProps.value"
-            :association="formApi.form.values.menuCheckStrictly"
             :menus="menuTree"
-            @update:association="handleMenuCheckStrictlyChange"
           />
         </div>
       </template>

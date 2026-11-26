@@ -8,11 +8,11 @@ Yi.Mini(YiMini) 是基于 [Yi.Admin](https://gitee.com/ccnetcore/Yi) 开发的�
 
 本框架聚焦权限管理、租户管理、参数配置、审计日志、文件管理等后台系统高频基础能力，去除了非通用业务模块，启动更轻、结构更清晰，更适合作为新业务系统的二开底座。
 
-**[演示站点](https://yi.wjys.top/)** https://yi.wjys.top/
+**[演示站点](https://yimini.wjys.top/)** https://yimini.wjys.top/
 
 ## 📚 框架文档
 
-**👉 [查看框架文档](http://docs.wjys.top/) 👈**
+**👉 [查看框架文档](https://yiminidocs.wjys.top/) 👈**
 
 > 详细的开发文档、API 说明、使用教程等，请访问文档站点。
 
@@ -20,7 +20,7 @@ Yi.Mini(YiMini) 是基于 [Yi.Admin](https://gitee.com/ccnetcore/Yi) 开发的�
 
 项目支持结合 AI 工具和 Skills 快速完成模块设计、开发文档输出、模块结构生成、CRUD 脚手架生成以及字段同步，适合用于快速构建业务模块。
 
-**👉 [查看 AI 快速开发指南](https://docs.wjys.top/guide/introduction/ai-development.html) 👈**
+**👉 [查看 AI 快速开发指南](https://yiminidocs.wjys.top/guide/introduction/ai-development.html) 👈**
 
 ## 📌项目亮点
 
@@ -171,9 +171,9 @@ pnpm build:antd
 
 ## 🔗 快速链接
 
-- **📚 [框架文档](http://docs.wjys.top/)** - 完整的开发文档和使用指南
-- **🤖 [AI 快速开发指南](https://docs.wjys.top/guide/introduction/ai-development.html)** - 使用 AI 工具和 Skills 快速开发业务模块
-- **👀 [在线预览](https://yi.wjys.top/)** - 体验系统功能
+- **📚 [框架文档](https://yiminidocs.wjys.top/)** - 完整的开发文档和使用指南
+- **🤖 [AI 快速开发指南](https://yiminidocs.wjys.top/guide/introduction/ai-development.html)** - 使用 AI 工具和 Skills 快速开发业务模块
+- **👀 [在线预览](https://yimini.wjys.top/)** - 体验系统功能
 
 
 

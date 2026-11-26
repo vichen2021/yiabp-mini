@@ -21,6 +21,7 @@ using Yi.Framework.Aliyun.Sms;
 using Yi.Module.Rbac.Application.Contracts.Dtos.Account;
 using Yi.Module.Rbac.Application.Contracts.IServices;
 using Yi.Module.Rbac.Domain.Entities;
+using Yi.Module.Rbac.Domain.Authorization;
 using Yi.Module.Rbac.Domain.Managers;
 using Yi.Module.Rbac.Domain.Repositories;
 using Yi.Module.Rbac.Domain.Shared.Caches;
@@ -438,7 +439,7 @@ namespace Yi.Module.Rbac.Application.Services
         }
 
         /// <summary>
-        /// 获取当前登录用户的前端路由
+        /// 获取当前用户有权访问的页面路由，只有按钮权限时不返回所属管理页面
         /// </summary>
         /// <returns></returns>
         [Authorize]
@@ -452,62 +453,12 @@ namespace Yi.Module.Rbac.Application.Services
             }
 
             var data = await _userManager.GetInfoAsync(userId!.Value);
-            var menus = data.Menus.ToList();
-
-            //为超级管理员直接给全部路由
-            if (UserConst.SuperAdminUserName.Equals(data.User.UserName))
-            {
-                menus = ObjectMapper.Map<List<MenuAggregateRoot>, List<MenuDto>>(await _menuRepository.GetListAsync());
-            }
-            else
-            {
-                menus = await FillParentMenusAsync(menus);
-            }
-
-            object output = ObjectMapper.Map<List<MenuDto>, List<MenuAggregateRoot>>(menus.Where(x=>x.MenuSource==MenuSourceEnum.Ruoyi).ToList()).RouterBuild();;
-
-            return output;
-        }
-
-        private async Task<List<MenuDto>> FillParentMenusAsync(List<MenuDto> menus)
-        {
-            if (menus.Count == 0)
-            {
-                return menus;
-            }
-
-            var menuMap = menus.ToDictionary(x => x.Id);
-            var missingParentIds = menus
-                .Where(x => x.ParentId != Guid.Empty && !menuMap.ContainsKey(x.ParentId))
-                .Select(x => x.ParentId)
-                .Distinct()
-                .ToList();
-
-            while (missingParentIds.Count > 0)
-            {
-                var parentMenus = ObjectMapper.Map<List<MenuAggregateRoot>, List<MenuDto>>(
-                    await _menuRepository._DbQueryable
-                        .Where(x => missingParentIds.Contains(x.Id))
-                        .ToListAsync());
-
-                if (parentMenus.Count == 0)
-                {
-                    break;
-                }
-
-                foreach (var parentMenu in parentMenus)
-                {
-                    menuMap.TryAdd(parentMenu.Id, parentMenu);
-                }
-
-                missingParentIds = parentMenus
-                    .Where(x => x.ParentId != Guid.Empty && !menuMap.ContainsKey(x.ParentId))
-                    .Select(x => x.ParentId)
-                    .Distinct()
-                    .ToList();
-            }
-
-            return menuMap.Values.ToList();
+            var allMenus = await _menuRepository.GetListAsync();
+            // 宿主超级管理员可访问全部可用页面；租户用户只能访问角色已分配的页面
+            var grantedIds = CurrentTenant.Id == null && UserConst.SuperAdminUserName.Equals(data.User.UserName)
+                ? allMenus.Select(menu => menu.Id)
+                : data.Menus.Select(menu => menu.Id);
+            return AuthorizedMenuRouterBuilder.Build(grantedIds, allMenus).RouterBuild();
         }
 
         /// <summary>

@@ -10,6 +10,7 @@ using Volo.Abp.EventBus.Local;
 using Volo.Abp.Guids;
 using Volo.Abp.MultiTenancy;
 using Yi.Module.Rbac.Domain.Entities;
+using Yi.Module.Rbac.Domain.Authorization;
 using Yi.Module.Rbac.Domain.Repositories;
 using Yi.Module.Rbac.Domain.Shared.Caches;
 using Yi.Module.Rbac.Domain.Shared.Authorization;
@@ -301,9 +302,11 @@ namespace Yi.Module.Rbac.Domain.Managers
 
 
 
+        /// <summary>
+        /// 整理用户资料、当前租户的角色和菜单，供前端读取
+        /// </summary>
         private UserRoleMenuDto EntityMapToDto(UserAggregateRoot user)
         {
-
             var userRoleMenu = new UserRoleMenuDto();
             //首先获取到该用户全部信息，导航到角色、菜单，(菜单需要去重,完全交给Set来处理即可)
             if (user is null)
@@ -311,46 +314,43 @@ namespace Yi.Module.Rbac.Domain.Managers
                 //为了解决token前端缓存，后端数据库重新dbseed
                 throw new UserFriendlyException($"数据错误，查询用户不存在，请重新登录","401");
             }
-            user.EncryPassword.Password = string.Empty;
-            user.EncryPassword.Salt = string.Empty;
-
-            //超级管理员特殊处理
-            if (UserConst.SuperAdminUserName.Equals(user.UserName))
+            if (user.IsDeleted || !user.State)
             {
-                userRoleMenu.User = user.Adapt<UserDto>();
+                throw new AbpAuthorizationException("用户不存在或已禁用");
+            }
+
+            // 只清空返回数据中的密码和盐值，避免改动从数据库读取的用户对象
+            userRoleMenu.User = user.Adapt<UserDto>();
+            userRoleMenu.User.Password = string.Empty;
+            userRoleMenu.User.Salt = string.Empty;
+
+            // 与接口权限检查保持一致，在租户内仍按角色分配的权限处理超级管理员账号
+            if (RoleMenuAuthorization.IsHostSuperAdmin(user, _currentTenant.Id))
+            {
                 userRoleMenu.RoleCodes.Add(UserConst.SuperAdminRoleCode);
                 userRoleMenu.PermissionCodes.Add(UserConst.SuperAdminPermissionCode);
                 return userRoleMenu;
             }
 
-            //得到角色集合
-            var roleList = user.Roles;
+            var roleList = RoleMenuAuthorization.GetRoles(user, _currentTenant.Id);
 
-            //得到菜单集合
             foreach (var role in roleList)
             {
                 userRoleMenu.RoleCodes.Add(role.RoleCode);
 
-                if (role.Menus is not null)
-                {
-                    foreach (var menu in role.Menus)
-                    {
-                        if (!string.IsNullOrEmpty(menu.PermissionCode))
-                        {
-                            userRoleMenu.PermissionCodes.Add(menu.PermissionCode);
-                        }
-                        userRoleMenu.Menus.Add(menu.Adapt<MenuDto>());
-                    }
-                }
-
-                //刚好可以去除一下多余的导航属性
-                role.Menus = new List<MenuAggregateRoot>();
                 userRoleMenu.Roles.Add(role.Adapt<RoleDto>());
             }
 
-            user.Roles = new List<RoleAggregateRoot>();
-            userRoleMenu.User = user.Adapt<UserDto>();
-            userRoleMenu.Menus = userRoleMenu.Menus.OrderByDescending(x => x.OrderNum).ToHashSet();
+            foreach (var menu in RoleMenuAuthorization.GetMenus(user, _currentTenant.Id).OrderByDescending(menu => menu.OrderNum))
+            {
+                if (!string.IsNullOrWhiteSpace(menu.PermissionCode))
+                {
+                    userRoleMenu.PermissionCodes.Add(menu.PermissionCode);
+                }
+
+                userRoleMenu.Menus.Add(menu.Adapt<MenuDto>());
+            }
+
             return userRoleMenu;
         }
     }
