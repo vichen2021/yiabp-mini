@@ -9,7 +9,6 @@ import { useAppConfig } from '@vben/hooks';
 import { $t } from '@vben/locales';
 import { preferences } from '@vben/preferences';
 import {
-  authenticateResponseInterceptor,
   errorMessageResponseInterceptor,
   RequestClient,
 } from '@vben/request';
@@ -82,12 +81,6 @@ function attachMessageMethods(client: RequestClient): YiRequestClient {
 }
 
 /**
- * 是否已经处在登出过程中了 一个标志位
- * 主要是防止一个页面会请求多个api 都401 会导致登出执行多次
- */
-let isLogoutProcessing = false;
-
-/**
  * 定义一个401专用异常 用于可能会用到的区分场景?
  */
 export class UnauthorizedException extends Error {}
@@ -104,6 +97,7 @@ export class DemoModeException extends Error {
   }
 }
 
+/** 创建管理端请求客户端并统一处理会话失效 */
 function createRequestClient(baseURL: string) {
   const client = new RequestClient({
     // 后端地址
@@ -116,31 +110,20 @@ function createRequestClient(baseURL: string) {
     isTransformResponse: true,
   });
 
-  /**
-   * 重新认证逻辑
-   */
-  async function doReAuthenticate() {
-    console.warn('Access token or refresh token is invalid or expired. ');
+  /** 仅处理当前令牌的首次失效响应，迟到的响应不能退出新会话 */
+  async function expireSession(authorization: unknown, text: string) {
     const accessStore = useAccessStore();
-    const authStore = useAuthStore();
+    if (!accessStore.accessToken || authorization !== formatToken(accessStore.accessToken)) {
+      return;
+    }
+    // 同步清除令牌，后续并发响应将跳过提示与退出
     accessStore.setAccessToken(null);
-    if (
-      preferences.app.loginExpiredMode === 'modal' &&
-      accessStore.isAccessChecked
-    ) {
+    message.error(text);
+    if (preferences.app.loginExpiredMode === 'modal' && accessStore.isAccessChecked) {
       accessStore.setLoginExpired(true);
     } else {
-      await authStore.logout();
+      await useAuthStore().logout();
     }
-  }
-
-  /**
-   * 刷新token逻辑
-   */
-  async function doRefreshToken() {
-    // 不需要
-    // 保留此方法只是为了合并方便
-    return '';
   }
 
   function formatToken(token: null | string) {
@@ -237,12 +220,20 @@ function createRequestClient(baseURL: string) {
       if (error?.__isDemoModeError || error?.name === 'DemoModeException') {
         return;
       }
-      message.error(msg);
+      if (error?.response?.status !== 401 || !error.config?.headers?.Authorization) {
+        message.error(msg);
+      }
     },
   );
   client.addResponseInterceptor(errorInterceptor);
 
   client.addResponseInterceptor<HttpResponse>({
+    rejected: async (error) => {
+      if (error?.response?.status === 401) {
+        await expireSession(error.config?.headers?.Authorization, $t('ui.fallback.http.unauthorized'));
+      }
+      throw error;
+    },
     fulfilled: async (response) => {
       const encryptKey = (response.headers ?? {})['encrypt-key'];
       if (encryptKey) {
@@ -319,21 +310,14 @@ function createRequestClient(baseURL: string) {
       // 如果不希望中断当前请求，请return数据，否则直接抛出异常即可
       let timeoutMsg = '';
       switch (statusCode) {
-        case 401:{
-          // 已经在登出过程中 不再执行
-          if (isLogoutProcessing) {
-            throw new UnauthorizedException(timeoutMsg);
+        case 401: {
+          const text = typeof errors === 'string' ? errors : $t('ui.fallback.http.unauthorized');
+          if (response.config.headers.Authorization) {
+            await expireSession(response.config.headers.Authorization, text);
+          } else {
+            message.error(text);
           }
-          isLogoutProcessing = true;
-          const _msg =
-            typeof errors === 'string' ? errors : $t('http.loginTimeout');
-          const userStore = useAuthStore();
-          userStore.logout().finally(() => {
-            message.error(_msg);
-            isLogoutProcessing = false;
-          });
-          // 不再执行下面逻辑
-          throw new UnauthorizedException(_msg);
+          throw new UnauthorizedException(text);
         }
         default: {
           // 优先使用errors字段作为错误信息
@@ -363,17 +347,6 @@ function createRequestClient(baseURL: string) {
       throw new Error(timeoutMsg || $t('http.apiRequestFailed'));
     },
   });
-
-  // token过期的处理
-  client.addResponseInterceptor(
-    authenticateResponseInterceptor({
-      client,
-      doReAuthenticate,
-      doRefreshToken,
-      enableRefreshToken: preferences.app.enableRefreshToken,
-      formatToken,
-    }),
-  );
 
   return attachMessageMethods(client);
 }

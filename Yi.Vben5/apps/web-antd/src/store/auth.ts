@@ -87,16 +87,22 @@ export const useAuthStore = defineStore('auth', () => {
     };
   }
 
+  /** 清理本地会话，仅在主动退出且令牌有效时通知后端 */
   async function logout(redirect: boolean = true) {
+    const token = accessStore.accessToken;
+    const { loginTenantId } = useLoginTenantId();
+    const tenantId = loginTenantId.value;
+    accessStore.setAccessToken(null);
     try {
       await stopSignalRConnection();
-      await doLogout();
+      if (token) {
+        await doLogout(token, tenantId);
+      }
     } catch (error) {
       console.error(error);
     } finally {
       resetAllStores();
       accessStore.setLoginExpired(false);
-      const { loginTenantId } = useLoginTenantId();
       loginTenantId.value = DEFAULT_TENANT_ID;
 
       // 回登陆页带上当前路由地址

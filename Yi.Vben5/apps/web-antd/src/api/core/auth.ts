@@ -1,12 +1,10 @@
 import type { GrantType } from '@vben/common-ui';
-import type { HttpResponse } from '@vben/request';
 
-import { h } from 'vue';
-
-import { alert, clearAllAlerts } from '@vben/common-ui';
 import { useAppConfig } from '@vben/hooks';
 
-import { requestClient } from '#/api/request';
+import { baseRequestClient, requestClient } from '#/api/request';
+
+import { DEFAULT_TENANT_ID } from '#/constants';
 
 const appConfig = useAppConfig(import.meta.env, import.meta.env.PROD) as any;
 const clientId = appConfig.clientId ?? import.meta.env.VITE_GLOB_APP_CLIENT_ID;
@@ -89,38 +87,15 @@ export async function loginApi(data: AuthApi.LoginParams) {
   );
 }
 
-/**
- * 用户登出
- * @returns void
- */
-export async function doLogout() {
-  const resp = await requestClient.post<HttpResponse<void>>(
-    'account/logout',
-    null,
-    {
-      isTransformResponse: false,
+/** 使用退出时的身份通知后端，避免退出接口的 401 再次触发认证处理 */
+export async function doLogout(token: string, tenantId: string) {
+  await baseRequestClient.post('account/logout', null, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ClientID: clientId,
+      ...(tenantId && tenantId !== DEFAULT_TENANT_ID ? { __tenant: tenantId } : {}),
     },
-  );
-  // 无奈之举 对错误用法的提示
-  if (resp.statusCode === 401 && import.meta.env.DEV) {
-    clearAllAlerts();
-    alert({
-      title: '后端配置出现错误',
-      centered: true,
-      icon: 'warning',
-      content: () =>
-        h('div', { class: 'flex flex-col gap-2' }, [
-          `检测到你的logout接口返回了401, 导致前端一直进入循环逻辑???`,
-          ...Array.from({ length: 3 }, () =>
-            h(
-              'span',
-              { class: 'font-bold text-red-500 text-[18px]' },
-              '去检查你的后端配置!别盯着前端找问题了!这不是前端问题!',
-            ),
-          ),
-        ]),
-    }).catch(() => {});
-  }
+  });
 }
 
 /**
